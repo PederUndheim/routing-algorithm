@@ -48,7 +48,11 @@ from skimap.corridor_review import render
 
 gdal.UseExceptions()
 
-CLASSES = ("green", "blue", "red", "black")   # bottom to top
+# Bottom to top. Purple = class not decided yet (overlap.PENDING), under every
+# decided one; optional, since only the final map before the last consensus
+# meeting has it.
+CLASSES = ("purple", "green", "blue", "red", "black")
+OPTIONAL = {"purple"}
 
 # z12 is ~16-20 m a pixel over Norway, so a corridor is tens of pixels across;
 # past it Leaflet scales these up (maxNativeZoom), which costs nothing to look
@@ -69,6 +73,7 @@ HAZARD_ZONE_CORES = {        # the colour at a band's middle; black has none of 
     "blue": (0xd9, 0x50, 0x00),
     "red": (0xa0, 0x00, 0x00),
     "black": (0xa0, 0x00, 0x00),
+    "purple": (0x4b, 0x0f, 0x9e),   # the consensus app's violet, as purple.lyrx
 }
 # How far towards white a band's edge is, about what the .lyrx ramps do.
 HAZARD_ZONE_EDGE_TINT = 0.7
@@ -218,6 +223,8 @@ def build(source_dir: Path = paths.COLORED_CORRIDORS, out_dir: Path = OUT,
     datasets = {}
     for colour in CLASSES:
         tif = source_dir / f"corridors_{colour}.tif"
+        if not tif.is_file() and colour in OPTIONAL:
+            continue
         if not tif.is_file():
             raise SystemExit(f"No {tif} - run `python -m skimap.corridor_review "
                              f"colored-corridors` first.")

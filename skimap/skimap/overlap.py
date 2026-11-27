@@ -75,7 +75,12 @@ gdal.UseExceptions()
 ogr.UseExceptions()
 
 CLASS_NAMES = tuple(name for _, name in config.EXPOSURE_CLASSES)
-SEVERITY = {name: index for index, name in enumerate(CLASS_NAMES)}
+# A corridor whose class is not decided yet (the final map before the last
+# consensus meeting). After black, so it fades out under every decided class
+# wherever their lines run together, and never takes ground from one.
+PENDING = "purple"
+MAP_CLASSES = CLASS_NAMES + (PENDING,)
+SEVERITY = {name: index for index, name in enumerate(MAP_CLASSES)}
 
 # As routing.merge_corridors writes corridors_all.tif, and for its reason: the
 # union of the corridors spans most of the country and covers very little of it.
@@ -211,11 +216,18 @@ def blend(corridors: dict[int, np.ndarray], lines: dict[int, Line],
           centres: tuple[np.ndarray, np.ndarray], *,
           easier_priority: Optional[float] = None,
           priority_floor: Optional[float] = None,
-          top_severity: Optional[int] = None) -> tuple[np.ndarray, np.ndarray]:
+          top_severity: Optional[int] = None,
+          fade_outside: bool = True) -> tuple[np.ndarray, np.ndarray]:
     """(severity per cell, membership per cell). Severity is -1 off every corridor.
 
     `corridors` are memberships on one window, `centres` that window's cell
     centre coordinates as two full-size arrays.
+
+    fade_outside=False fades a tour only where a gentler corridor covers the
+    cell - fully where that one is solid (priority_floor), less in its fringe,
+    not at all outside it - so a harder corridor wider than the easier one it
+    shares a trail with keeps its whole shape (the final map, where each
+    corridor's width is a decision).
 
     Where a tour's weighted membership is at least `priority_floor` it is
     multiplied by `easier_priority` once for every class it is below
@@ -246,13 +258,24 @@ def blend(corridors: dict[int, np.ndarray], lines: dict[int, Line],
     # hold dozens. Gentlest first, and only a strictly stronger claim takes
     # a cell over, so a tie stays with the gentler class.
     best = np.zeros(shape, dtype=np.float32)
+    # Strongest membership of any strictly gentler corridor (fade_outside=False).
+    gentler = np.zeros(shape, dtype=np.float32)
+    so_far = np.zeros(shape, dtype=np.float32)
+    current = None
     for fid in sorted(corridors, key=lambda f: (lines[f].severity, f)):
+        line = lines[fid]
+        if line.severity != current:
+            gentler, current = so_far.copy(), line.severity
+        so_far = np.maximum(so_far, corridors[fid])
         rows, cols = np.nonzero(corridors[fid] > 0.0)
         if len(rows) == 0:
             continue
-        line = lines[fid]
         _, index = line.tree.query(np.column_stack([cx[rows, cols], cy[rows, cols]]))
-        weighted = (corridors[fid][rows, cols] * line_weights[fid][index]).astype(np.float32)
+        line_weight = line_weights[fid][index]
+        if not fade_outside:
+            cover = np.clip(gentler[rows, cols] / max(floor, 1e-6), 0.0, 1.0)
+            line_weight = 1.0 - (1.0 - line_weight) * cover
+        weighted = (corridors[fid][rows, cols] * line_weight).astype(np.float32)
         boost = np.float32(priority ** (top - line.severity))
         rank = np.where(weighted >= floor, weighted * boost, weighted)
 
@@ -276,7 +299,7 @@ def soft_classes(severity: np.ndarray, value: np.ndarray, *, pixel_m: float,
     towards nothing.
     """
     seam = float(config.OVERLAP["seam_m"] if seam_m is None else seam_m)
-    masks = {c: severity == SEVERITY[c] for c in CLASS_NAMES}
+    masks = {c: severity == SEVERITY[c] for c in MAP_CLASSES}
     if seam <= 0.0:
         return {c: np.where(mask, value, 0.0).astype(np.float32) for c, mask in masks.items()}
 
@@ -285,7 +308,7 @@ def soft_classes(severity: np.ndarray, value: np.ndarray, *, pixel_m: float,
                for c, mask in masks.items() if mask.any()}
     total = sum(blurred.values())
     out = {}
-    for c in CLASS_NAMES:
+    for c in MAP_CLASSES:
         if c not in blurred:
             out[c] = np.zeros(value.shape, dtype=np.float32)
             continue
@@ -379,7 +402,8 @@ def write_classes(lines: dict[int, Line], corridors: dict[int, Path], out_dir: P
                   min_shared_m: Optional[float] = None, fade_in_m: Optional[float] = None,
                   easier_priority: Optional[float] = None,
                   priority_floor: Optional[float] = None, seam_m: Optional[float] = None,
-                  tile_cells: int = TILE_CELLS, report: bool = True) -> dict[str, Path]:
+                  tile_cells: int = TILE_CELLS, report: bool = True,
+                  fade_outside: bool = True) -> dict[str, Path]:
     """corridors_<class>.tif in out_dir, overlaps faded. Returns class -> file.
 
     Every class raster covers the union of all the corridors, written sparse
@@ -398,7 +422,10 @@ def write_classes(lines: dict[int, Line], corridors: dict[int, Path], out_dir: P
     line_weights = weights(lines, near_m=near_m, far_m=far_m,
                            min_shared_m=min_shared_m, fade_in_m=fade_in_m)
     seam = float(config.OVERLAP["seam_m"] if seam_m is None else seam_m)
-    top = max(line.severity for line in lines.values())
+    # The hardest DECIDED class: pending corridors then rank below every
+    # class, and the decided ones are boosted exactly as without them.
+    decided = [line.severity for line in lines.values() if line.colour != PENDING]
+    top = max(decided) if decided else SEVERITY[PENDING]
     p = float(config.PIXEL_SIZE)
 
     boxes = {fid: extent(corridors[fid]) for fid in fids}
@@ -439,7 +466,7 @@ def write_classes(lines: dict[int, Line], corridors: dict[int, Path], out_dir: P
     srs = osr.SpatialReference()
     srs.ImportFromEPSG(config.CRS_EPSG)
     outputs: dict[str, tuple[Path, gdal.Dataset]] = {}
-    for colour in CLASS_NAMES:
+    for colour in MAP_CLASSES:
         tmp = out_dir / f"corridors_{colour}.tmp.tif"
         ds = gdal.GetDriverByName("GTiff").Create(str(tmp), width, height, 1,
                                                   gdal.GDT_Float32, options=RASTER_OPTIONS)
@@ -447,7 +474,7 @@ def write_classes(lines: dict[int, Line], corridors: dict[int, Path], out_dir: P
         ds.SetProjection(srs.ExportToWkt())
         ds.GetRasterBand(1).SetNoDataValue(0.0)
         outputs[colour] = (tmp, ds)
-    cells = {colour: 0 for colour in CLASS_NAMES}
+    cells = {colour: 0 for colour in MAP_CLASSES}
 
     for n, ((ty, tx), members) in enumerate(sorted(tiles.items()), 1):
         ir0, ic0 = ty * size, tx * size
@@ -464,7 +491,8 @@ def write_classes(lines: dict[int, Line], corridors: dict[int, Path], out_dir: P
         if arrays:
             severity, value = blend(arrays, lines, line_weights, window.centres(),
                                     easier_priority=easier_priority,
-                                    priority_floor=priority_floor, top_severity=top)
+                                    priority_floor=priority_floor, top_severity=top,
+                                    fade_outside=fade_outside)
             classes = soft_classes(severity, value, pixel_m=p, seam_m=seam)
             crop = (slice(ir0 - pr0, ir1 - pr0), slice(ic0 - pc0, ic1 - pc0))
             for colour, array in classes.items():
@@ -476,7 +504,7 @@ def write_classes(lines: dict[int, Line], corridors: dict[int, Path], out_dir: P
             print(f"  {n}/{len(tiles)} tiles", flush=True)
 
     written: dict[str, Path] = {}
-    for colour in CLASS_NAMES:
+    for colour in MAP_CLASSES:
         tmp, ds = outputs.pop(colour)
         if cells[colour]:
             ds.GetRasterBand(1).FlushCache()
