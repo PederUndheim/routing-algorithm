@@ -36,6 +36,9 @@ type Props = {
 type MapSettings = { basemap: BasemapId; steepness: SteepnessId | null; tracks: boolean; opacity: number };
 const DEFAULT_MAP: MapSettings = { basemap: "topo", steepness: "bratthet", tracks: false, opacity: 0.3 };
 const MAP_KEY = "konsensus.map.v1";
+/** The review's order: most doubtful first, or by number. */
+export type ReviewOrder = "doubt" | "id";
+const ORDER_KEY = "konsensus.review.order";
 
 const remembered = <T,>(key: string, fallback: T): T => {
   try {
@@ -84,6 +87,7 @@ export function MeetingView({ code, meeting, index, queue, status, onLeave, revi
   const [model, setModel] = useState<KastModel | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [mapSettings, setMapSettings] = useState<MapSettings>(() => remembered(MAP_KEY, DEFAULT_MAP));
+  const [order, setOrder] = useState<ReviewOrder>(() => remembered(ORDER_KEY, { order: "doubt" as ReviewOrder }).order);
   const lastKey = `konsensus.${review ? "review" : "last"}.${meeting.id}`;
   const since = useRef<string | null>(null);
 
@@ -160,18 +164,27 @@ export function MeetingView({ code, meeting, index, queue, status, onLeave, revi
   const agreed = useCallback((id: number) => (experts ? agreedStep(meeting.experts, experts, id) : null),
     [experts, meeting.experts]);
 
-  /** The meeting: its corridors in id order. The review: only the
-   *  auto-classified ones, most doubtful first. */
-  const mine = useMemo(() => {
+  /** The review's corridors most doubtful first - the order it is gone
+   *  through in, unless by number. */
+  const byDoubtOrder = useMemo(() => {
+    if (!review || !experts) return [];
     const ids = new Set(meeting.corridors);
-    const all = index.filter((c) => ids.has(c.id));
-    if (!review) return all;
-    if (!experts) return [];
-    return all.filter((c) => agreed(c.id) !== null)
+    return index.filter((c) => ids.has(c.id) && agreed(c.id) !== null)
       .map((c) => ({ c, d: doubtOf(meeting.experts, experts, c.id) }))
       .sort((a, b) => byDoubt(a.d, b.d) || a.c.id - b.c.id)
       .map(({ c }) => c);
   }, [index, meeting.corridors, meeting.experts, review, experts, agreed]);
+  /** Each review corridor's place in the doubtful-first order, from 1 -
+   *  shown when going by number, to tell which were done from the top. */
+  const doubtRank = useMemo(() => new Map(byDoubtOrder.map((c, i) => [c.id, i + 1])), [byDoubtOrder]);
+
+  /** The meeting: its corridors in id order. The review: only the
+   *  auto-classified ones, most doubtful first or by number. */
+  const mine = useMemo(() => {
+    if (review) return order === "id" ? [...byDoubtOrder].sort((a, b) => a.id - b.id) : byDoubtOrder;
+    const ids = new Set(meeting.corridors);
+    return index.filter((c) => ids.has(c.id));
+  }, [index, meeting.corridors, review, order, byDoubtOrder]);
 
   /** The review shows every corridor with its auto class, and sorts them
    *  into taken back or not. */
@@ -248,6 +261,10 @@ export function MeetingView({ code, meeting, index, queue, status, onLeave, revi
   useEffect(() => {
     remember(MAP_KEY, mapSettings);
   }, [mapSettings]);
+
+  useEffect(() => {
+    remember(ORDER_KEY, { order });
+  }, [order]);
 
   useEffect(() => {
     if (!toast) return;
@@ -391,7 +408,10 @@ export function MeetingView({ code, meeting, index, queue, status, onLeave, revi
             <button className="nav-btn" title="Forrige (←)" onClick={() => step(-1)}><ChevronLeft /></button>
             <div className="head-title">
               <div className="cid">{current?.id ?? "–"}</div>
-              <div className="meta">{current?.region ?? " "}</div>
+              <div className="meta">
+                {current?.region ?? " "}
+                {review && order === "id" && current && doubtRank.has(current.id) && ` · tvil nr. ${doubtRank.get(current.id)}`}
+              </div>
             </div>
             <button className="nav-btn" title="Neste (→)" onClick={() => step(1)}><ChevronRight /></button>
             <button className={`tool-btn ${listOpen ? "on" : ""}`} title="Korridorliste og filter"
@@ -403,7 +423,7 @@ export function MeetingView({ code, meeting, index, queue, status, onLeave, revi
                 <div className="position" style={{ width: pct(position) }} />
               </div>
               <div className="progress-legend">
-                <span>Nr. <b>{position || "–"}</b> av {mine.length}, mest tvilsomme først</span>
+                <span>Nr. <b>{position || "–"}</b> av {mine.length}, {order === "id" ? "etter nummer" : "mest tvilsomme først"}</span>
                 <span><i className="reopened" />Auto-overstyring <b>{counts.reopened}</b></span>
               </div>
             </div>
@@ -427,6 +447,7 @@ export function MeetingView({ code, meeting, index, queue, status, onLeave, revi
         {listOpen ? (
           <CorridorList all={mine} shown={shown} viewOf={view} statusOf={statusFor} currentId={currentId}
                         filters={filters} onFilters={setFilters} hintOf={hintFor} review={review}
+                        order={order} onOrder={setOrder} doubtRank={doubtRank}
                         onPick={(id) => { go(id); setListOpen(false); }} />
         ) : !loaded || !experts ? (
           <div className="empty">Henter …</div>
@@ -483,7 +504,7 @@ export function MeetingView({ code, meeting, index, queue, status, onLeave, revi
             : <SaveBadge status={status} />}
         </footer>
       </aside>
-      {helpOpen && <ShortcutHelp review={review} onClose={() => setHelpOpen(false)} />}
+      {helpOpen && <ShortcutHelp review={review} order={order} onClose={() => setHelpOpen(false)} />}
       {model && <ModelImage model={model} onClose={() => setModel(null)} />}
       {toast && <div className="toast">{toast}</div>}
     </div>

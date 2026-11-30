@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { NO_FILTERS, hintLabel, isFiltered, type Filters, type SizeHint, type Status, type View } from "./agreement";
+import type { ReviewOrder } from "./MeetingView";
 import { KAST_COLOUR, KAST_LABEL, SUB_MARK, type CorridorInfo } from "./types";
 
 type Props = {
@@ -15,6 +16,10 @@ type Props = {
   hintOf: (id: number) => SizeHint | null;
   /** The review's list: its own status choices, and every row is auto. */
   review?: boolean;
+  /** The review's order, and each corridor's place in the doubtful-first one. */
+  order?: ReviewOrder;
+  onOrder?: (o: ReviewOrder) => void;
+  doubtRank?: Map<number, number>;
 };
 
 const STATUS: [Filters["status"], string][] = [
@@ -26,7 +31,10 @@ const REVIEW_STATUS: [Filters["status"], string][] = [
   ["lone", "Usikker i mindretall"],
 ];
 
-export function CorridorList({ all, shown, viewOf, statusOf, currentId, filters, onFilters, onPick, hintOf, review = false }: Props) {
+export function CorridorList({
+  all, shown, viewOf, statusOf, currentId, filters, onFilters, onPick, hintOf, review = false,
+  order = "doubt", onOrder, doubtRank,
+}: Props) {
   const regions = [...new Set(all.map((c) => c.region))];
   const set = (patch: Partial<Filters>) => onFilters({ ...filters, ...patch });
   const current = useRef<HTMLButtonElement>(null);
@@ -49,6 +57,13 @@ export function CorridorList({ all, shown, viewOf, statusOf, currentId, filters,
             </button>
           ))}
         </div>
+        {review && onOrder && (
+          <div className="seg">
+            {([["doubt", "Mest tvilsomme først"], ["id", "Etter nummer"]] as const).map(([v, label]) => (
+              <button key={v} className={order === v ? "on" : ""} onClick={() => onOrder(v)}>{label}</button>
+            ))}
+          </div>
+        )}
         <div className="list-count">
           <span>Viser {shown.length} av {all.length}</span>
           {isFiltered(filters) && <button className="link" onClick={() => onFilters(NO_FILTERS)}>Nullstill filter</button>}
@@ -60,13 +75,14 @@ export function CorridorList({ all, shown, viewOf, statusOf, currentId, filters,
           const status = statusOf(c.id);
           const note = v.note.trim();
           const hint = hintOf(c.id);
+          const rank = review && order === "id" ? doubtRank?.get(c.id) : undefined;
           return (
             <button key={c.id} ref={c.id === currentId ? current : undefined}
                     className={`row ${c.id === currentId ? "current" : ""} ${status}`} onClick={() => onPick(c.id)}>
               <span className="row-id">{c.id}</span>
               <span className="row-body">
                 <span className="row-top">
-                  <span className="row-region">{c.region}</span>
+                  <span className="row-region">{c.region}{rank && <span className="row-rank"> · tvil nr. {rank}</span>}</span>
                   {v.kast
                     ? <span className="pill" style={{ ["--kast" as string]: KAST_COLOUR[v.kast] }}>{KAST_LABEL[v.kast]}{SUB_MARK[v.sub]}</span>
                     : <span className="pill todo">Gjenstår</span>}

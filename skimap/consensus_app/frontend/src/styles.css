@@ -188,6 +188,7 @@ textarea:focus, input:focus, select:focus { outline: none; border-color: var(--i
 }
 .seg button:hover { background: var(--soft); }
 .seg button.on { background: var(--ink); border-color: var(--ink); color: #fff; }
+.row-rank { color: var(--muted); }
 .list-count { font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; }
 .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; }
 .rows { flex: 1; overflow-y: auto; }

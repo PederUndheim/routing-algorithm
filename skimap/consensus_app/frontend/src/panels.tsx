@@ -310,19 +310,21 @@ const SHORTCUTS: [string, string][] = [
   ["Space", "Vis / skjul spordata"],
 ];
 
-const REVIEW_SHORTCUTS: [string, string][] = [
-  ["← →", "Forrige / neste (mest tvilsomme først)"],
+const reviewShortcuts = (order: "doubt" | "id"): [string, string][] => [
+  ["← →", `Forrige / neste (${order === "id" ? "etter nummer" : "mest tvilsomme først"})`],
   ["A", "Ta tilbake til diskusjon / angre"],
   ["Space", "Vis / skjul spordata"],
 ];
 
-export function ShortcutHelp({ onClose, review = false }: { onClose: () => void; review?: boolean }) {
+export function ShortcutHelp({ onClose, review = false, order = "doubt" }: {
+  onClose: () => void; review?: boolean; order?: "doubt" | "id";
+}) {
   return (
     <div className="modal-back" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <h2>Hurtigtaster</h2>
         <dl className="shortcuts">
-          {(review ? REVIEW_SHORTCUTS : SHORTCUTS).map(([k, what]) => (
+          {(review ? reviewShortcuts(order) : SHORTCUTS).map(([k, what]) => (
             <div key={k}>
               <dt>{k.split(" ").map((part) => <kbd key={part}>{part}</kbd>)}</dt>
               <dd>{what}</dd>
