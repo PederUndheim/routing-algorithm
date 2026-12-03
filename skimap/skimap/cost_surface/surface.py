@@ -8,7 +8,10 @@ Order matters:
      config.BARRIERS)
   3. MIN in the reductions (road, tractor trail in forest, bridge), gated
      so they only apply where the terrain is safe enough to walk anyway
+     (config.REDUCTION_LAYERS; the gate can be switched off,
+     config.REDUCTION_GATE["enabled"])
   4. MAX the barriers back in, so no reduction can undo a cliff or the sea
+     (config.BARRIERS_AFTER_REDUCTIONS)
   5. subtract track influence, floored at MIN_COST
 
 Step 4 covers every barrier, not just the steep slope. The reduction gate
@@ -188,11 +191,14 @@ def build_cost_surface(
     # have to open, so a road cut into a 35 degree slope or run through a
     # runout zone keeps the terrain's cost.
     g = config.REDUCTION_GATE
-    gate = combine.gate_below(slope, threshold=g["slope_threshold"], width=g["slope_width"]) * \
-           combine.gate_below(pra_runout, threshold=g["pra_runout_threshold"], width=g["pra_runout_width"])
+    if g["enabled"]:
+        gate = combine.gate_below(slope, threshold=g["slope_threshold"], width=g["slope_width"]) * \
+               combine.gate_below(pra_runout, threshold=g["pra_runout_threshold"], width=g["pra_runout_width"])
+    else:
+        gate = np.ones_like(slope, dtype=np.float32)
     dbg("06_reduction_gate", gate)
 
-    for name in ("road", "tractorroad_trail_forest", "bridge"):
+    for name in config.REDUCTION_LAYERS:
         mask = read_mask(name, tile)
         if not mask.any():
             continue
@@ -206,7 +212,8 @@ def build_cost_surface(
     dbg("07_after_reductions", cost)
 
     # --- 4. barriers win ------------------------------------------------
-    cost = combine.max_combine(cost, barrier)
+    if config.BARRIERS_AFTER_REDUCTIONS:
+        cost = combine.max_combine(cost, barrier)
 
     # --- 5. tracks ------------------------------------------------------
     # A fixed number of cost units off, not a factor: a well-used route

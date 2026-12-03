@@ -39,6 +39,7 @@ COST_NODATA = 65535      # output is uint16
 # skimap.data_preprocessing, in this order (later ones read earlier ones).
 DERIVED_LAYERS = (
     "road",                      # <- roads vector
+    "road_no_tunnel",            # <- roads vector, tunnels (MEDIUM 'U') left out
     "tractorroad_trail",         # <- tractor_trails vector
     "ocean", "river", "lake", "glacier",   # <- water vector
     "slope",                     # <- dem
@@ -66,6 +67,10 @@ BARRIERS = {
 # Rasterized straight from national vector sources: layer -> (source, filter).
 VECTOR_LAYERS = {
     "road": ("roads", "OBJTYPE = 'VegSenterlinje' AND VEGSTATUS = 'V'"),  # existing centrelines only, no ferries
+    # The same without tunnels, for a surface that neither gates the reductions
+    # nor puts the barriers back after them: there a tunnel would be a cost-2
+    # strip through the mountain (forest_1_2_road, 2026-12-01).
+    "road_no_tunnel": ("roads", "OBJTYPE = 'VegSenterlinje' AND VEGSTATUS = 'V' AND (MEDIUM IS NULL OR MEDIUM <> 'U')"),
     "tractorroad_trail": ("tractor_trails", None),
     "ocean": ("water", "objtype = 'Havflate'"),
     "river": ("water", "(objtype = 'Elv' AND vannbredde >= 2) OR objtype = 'Kanal'"),  # vannbredde is a class (1-5), not metres
@@ -166,14 +171,25 @@ STEEP_SLOPE_BARRIER = {
     "power": 3.0,
 }
 
+# Whether the barriers are MAXed back in after the reductions - step 4 in
+# cost_surface.surface. Off, a road, forest trail or bridge cell keeps its
+# reduction on top of a barrier wherever the reduction gate lets it through.
+BARRIERS_AFTER_REDUCTIONS = True
+
 # Where road/trail/bridge reductions are allowed at all - a soft gate that
-# fades out rather than switching off at a hard edge.
+# fades out rather than switching off at a hard edge. `enabled` False drops
+# the gate: every road, forest trail and bridge cell gets the full reduction,
+# however steep or exposed (forest_1_2_road).
 REDUCTION_GATE = {
+    "enabled": True,
     "slope_threshold": 30.0,
     "slope_width": 6.0,
     "pra_runout_threshold": 5.0,
     "pra_runout_width": 1.5,
 }
+
+# The layers MINed in as reductions, step 3 in cost_surface.surface.
+REDUCTION_LAYERS = ("road", "tractorroad_trail_forest", "bridge")
 
 # GPS track density reduces cost by up to `max_reduction` outside forest and
 # `max_reduction_forest` inside it, scaled by `curve`:

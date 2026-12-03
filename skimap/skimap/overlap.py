@@ -66,7 +66,7 @@ from typing import Optional
 
 import numpy as np
 from osgeo import gdal, ogr, osr
-from scipy.ndimage import gaussian_filter, label
+from scipy.ndimage import distance_transform_edt, gaussian_filter, label
 from scipy.spatial import cKDTree
 
 from skimap import config, exposure, routing
@@ -217,17 +217,19 @@ def blend(corridors: dict[int, np.ndarray], lines: dict[int, Line],
           easier_priority: Optional[float] = None,
           priority_floor: Optional[float] = None,
           top_severity: Optional[int] = None,
-          fade_outside: bool = True) -> tuple[np.ndarray, np.ndarray]:
+          fade_reach_m: Optional[float] = None) -> tuple[np.ndarray, np.ndarray]:
     """(severity per cell, membership per cell). Severity is -1 off every corridor.
 
     `corridors` are memberships on one window, `centres` that window's cell
     centre coordinates as two full-size arrays.
 
-    fade_outside=False fades a tour only where a gentler corridor covers the
-    cell - fully where that one is solid (priority_floor), less in its fringe,
-    not at all outside it - so a harder corridor wider than the easier one it
-    shares a trail with keeps its whole shape (the final map, where each
-    corridor's width is a decision).
+    fade_reach_m limits how far from a gentler corridor a shared trail fades
+    a tour. None: everywhere along the shared stretch (the classic rule).
+    0: only where a gentler corridor covers the cell, fully where that one is
+    solid (priority_floor), less in its fringe. R > 0: fully within the
+    gentler band's solid part, easing off to nothing R metres outside it - so
+    the harder band is cut where it runs beside the easier one, but ground
+    of its own far from it (a wide lobe) stays.
 
     Where a tour's weighted membership is at least `priority_floor` it is
     multiplied by `easier_priority` once for every class it is below
@@ -258,22 +260,32 @@ def blend(corridors: dict[int, np.ndarray], lines: dict[int, Line],
     # hold dozens. Gentlest first, and only a strictly stronger claim takes
     # a cell over, so a tie stays with the gentler class.
     best = np.zeros(shape, dtype=np.float32)
-    # Strongest membership of any strictly gentler corridor (fade_outside=False).
+    # Strongest membership of any strictly gentler corridor, and (R > 0) the
+    # distance in metres to where that is solid - for fade_reach_m.
     gentler = np.zeros(shape, dtype=np.float32)
     so_far = np.zeros(shape, dtype=np.float32)
+    distance: Optional[np.ndarray] = None
+    pixel = abs(float(cx[0, 1] - cx[0, 0])) if shape[1] > 1 else 1.0
     current = None
     for fid in sorted(corridors, key=lambda f: (lines[f].severity, f)):
         line = lines[fid]
         if line.severity != current:
-            gentler, current = so_far.copy(), line.severity
+            gentler, current, distance = so_far.copy(), line.severity, None
         so_far = np.maximum(so_far, corridors[fid])
         rows, cols = np.nonzero(corridors[fid] > 0.0)
         if len(rows) == 0:
             continue
         _, index = line.tree.query(np.column_stack([cx[rows, cols], cy[rows, cols]]))
         line_weight = line_weights[fid][index]
-        if not fade_outside:
-            cover = np.clip(gentler[rows, cols] / max(floor, 1e-6), 0.0, 1.0)
+        if fade_reach_m is not None:
+            if fade_reach_m <= 0.0:
+                cover = np.clip(gentler[rows, cols] / max(floor, 1e-6), 0.0, 1.0)
+            else:
+                if distance is None:
+                    solid = gentler >= floor
+                    distance = (distance_transform_edt(~solid) * pixel if solid.any()
+                                else np.full(shape, np.inf, dtype=np.float32))
+                cover = 1.0 - smoothstep(distance[rows, cols] / float(fade_reach_m))
             line_weight = 1.0 - (1.0 - line_weight) * cover
         weighted = (corridors[fid][rows, cols] * line_weight).astype(np.float32)
         boost = np.float32(priority ** (top - line.severity))
@@ -403,7 +415,7 @@ def write_classes(lines: dict[int, Line], corridors: dict[int, Path], out_dir: P
                   easier_priority: Optional[float] = None,
                   priority_floor: Optional[float] = None, seam_m: Optional[float] = None,
                   tile_cells: int = TILE_CELLS, report: bool = True,
-                  fade_outside: bool = True) -> dict[str, Path]:
+                  fade_reach_m: Optional[float] = None) -> dict[str, Path]:
     """corridors_<class>.tif in out_dir, overlaps faded. Returns class -> file.
 
     Every class raster covers the union of all the corridors, written sparse
@@ -443,6 +455,9 @@ def write_classes(lines: dict[int, Line], corridors: dict[int, Path], out_dir: P
     # Which tiles each corridor can change: its extent, grown by the seam's
     # reach, because the blur carries a class that far into a neighbour.
     pad = seam_pad_cells(seam, p)
+    if fade_reach_m and fade_reach_m > 0.0:
+        # The distance to a gentler band must see that band past the tile edge.
+        pad += int(np.ceil(float(fade_reach_m) / p)) + 1
     size = int(tile_cells)
     tiles: dict[tuple[int, int], list[int]] = defaultdict(list)
     for fid, (x0, y0, x1, y1) in boxes.items():
@@ -492,7 +507,7 @@ def write_classes(lines: dict[int, Line], corridors: dict[int, Path], out_dir: P
             severity, value = blend(arrays, lines, line_weights, window.centres(),
                                     easier_priority=easier_priority,
                                     priority_floor=priority_floor, top_severity=top,
-                                    fade_outside=fade_outside)
+                                    fade_reach_m=fade_reach_m)
             classes = soft_classes(severity, value, pixel_m=p, seam_m=seam)
             crop = (slice(ir0 - pr0, ir1 - pr0), slice(ic0 - pc0, ic1 - pc0))
             for colour, array in classes.items():

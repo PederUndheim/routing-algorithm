@@ -156,6 +156,26 @@ its working. The identity is exact: `09 = round(clip(max(07, 05) - 08))`.
 
 About 62 MB per tile - name what you want, do not run it over the grid.
 
+### One area, every layer, for a figure
+
+```powershell
+& "C:\Program Files\QGIS 4.2.0\bin\python-qgis.bat" extract_cost_surface_area.py
+... extract_cost_surface_area.py --figure-area kattfjordeidet
+... extract_cost_surface_area.py --bbox 118000 6952000 134000 6968000 --name isfjorden_head
+```
+
+Writes `data/appendix_cost_surface/<name>/`, by default for every area in
+`FIGURE_AREAS` (Isfjorden, 3 x 2 tiles; Kattfjordeidet, 3 x 3 tiles):
+the sources as delivered (`source/`, rasters plus clipped roads, trails and
+water), the derived layers the build reads (`derived/`) and the debug layers
+(`cost_parts/`, plus the barriers and the road, trail and bridge reductions
+one by one, which the build only holds combined), all on the same 10 m cells,
+with a README giving each file's units and range. The tiles are rebuilt with debug into a scratch folder, not
+into `data/cost_surface/`, and the README says whether the result still
+matches production. An area across tile edges works: each tile is built
+whole, as production does, and then cut. Remove the layers from ArcGIS before
+a re-run; it locks the files it has open.
+
 ## Exposed ridges
 
 ```bash

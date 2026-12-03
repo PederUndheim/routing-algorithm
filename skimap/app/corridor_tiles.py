@@ -219,9 +219,10 @@ def _read_png(path: Path) -> np.ndarray | None:
 
 
 def build(source_dir: Path = paths.COLORED_CORRIDORS, out_dir: Path = OUT,
-          style=render._style) -> dict:
+          style=render._style, order: tuple[str, ...] = CLASSES) -> dict:
+    """`order` is the stacking, bottom to top (qc_app puts the easiest on top)."""
     datasets = {}
-    for colour in CLASSES:
+    for colour in order:
         tif = source_dir / f"corridors_{colour}.tif"
         if not tif.is_file() and colour in OPTIONAL:
             continue

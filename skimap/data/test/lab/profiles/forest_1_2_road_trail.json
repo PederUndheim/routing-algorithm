@@ -1,0 +1,12 @@
+{
+  "name": "forest_1_2_road_trail",
+  "note": "2026-12-03, user: as forest_1_2_road (forest_1_2 1.0/2.0, no reduction gate, barriers not put back, road tunnels left out), but tractor roads and trails reduce everywhere, not only in forest (tractorroad_trail instead of tractorroad_trail_forest). Only for corridors 315 and 957 (tiles their tours reach); route more with adjust_app.route_lab.",
+  "tours": [8, 1548, 1577, 379, 1560, 1584],
+  "config": {
+    "TRACKS": {"max_reduction": 1.0, "max_reduction_forest": 2.0},
+    "STEEP_EDGE": {"corners": false, "buffer": 0.0},
+    "REDUCTION_GATE": {"enabled": false},
+    "REDUCTION_LAYERS": ["road_no_tunnel", "tractorroad_trail", "bridge"],
+    "BARRIERS_AFTER_REDUCTIONS": false
+  }
+}

@@ -4,7 +4,8 @@
   "group_labels": {
     "main": "round 2",
     "prod": "more models",
-    "more_tracks": "more track reduction"
+    "more_tracks": "more track reduction",
+    "road": "vei/sti uten filter"
   },
   "models": [
     {
@@ -114,6 +115,34 @@
       "group": "more_tracks",
       "routes": "test/lab/more_tracks_1400/routes.gpkg",
       "corridors": "test/lab/more_tracks_1400/corridors"
+    },
+    {
+      "name": "forest_1_2_road",
+      "label": "Vei/sti uten bratt- og PRA-filter",
+      "group": "road",
+      "routes": "test/track_variants/forest_1_2_road/routes.gpkg",
+      "corridors": "test/track_variants/forest_1_2_road/corridors"
+    },
+    {
+      "name": "forest_1_2_road_walk",
+      "label": "Vei/sti uten bratt- og PRA-filter, r.walk",
+      "group": "road",
+      "routes": "test/track_variants/forest_1_2_road_walk/routes.gpkg",
+      "corridors": "test/track_variants/forest_1_2_road_walk/corridors"
+    },
+    {
+      "name": "forest_1_2_road_trail",
+      "label": "Vei/sti også utenfor skog, uten bratt- og PRA-filter",
+      "group": "road",
+      "routes": "test/lab/forest_1_2_road_trail/routes.gpkg",
+      "corridors": "test/lab/forest_1_2_road_trail/corridors"
+    },
+    {
+      "name": "forest_1_2_road_trail_walk",
+      "label": "Vei/sti også utenfor skog, uten bratt- og PRA-filter, r.walk",
+      "group": "road",
+      "routes": "test/lab/forest_1_2_road_trail_walk/routes.gpkg",
+      "corridors": "test/lab/forest_1_2_road_trail_walk/corridors"
     }
   ]
 }

@@ -1,6 +1,6 @@
 {
   "round": 3,
-  "updated": "2026-10-29T14:20:19+00:00",
+  "updated": "2026-10-30T08:12:36+00:00",
   "verdicts": {
     "7": {
       "model": "baseline",
@@ -185,8 +185,7 @@
       "colour": "blue",
       "note": "",
       "round": 3,
-      "at": "2026-10-15T07:45:14+00:00",
-      "carried_from": 2
+      "at": "2026-10-30T07:55:08+00:00"
     },
     "28": {
       "model": "forest_1_2_edge_walk",
@@ -2727,7 +2726,7 @@
       "colour": "red",
       "note": "",
       "round": 3,
-      "at": "2026-10-26T09:34:16+00:00"
+      "at": "2026-10-30T08:12:36+00:00"
     },
     "279": {
       "model": "more_tracks_10_walk",
@@ -39854,6 +39853,91 @@
       "at": "2026-10-29T14:19:36+00:00",
       "fid": 1421,
       "replaced_at": "2026-10-29T14:19:52+00:00"
+    },
+    {
+      "model": "forest_1_2_edge_walk",
+      "width": "narrow",
+      "colour_computed": "blue",
+      "shift": 0,
+      "colour": "blue",
+      "note": "",
+      "round": 2,
+      "at": "2026-10-15T07:45:14+00:00",
+      "was_carried": true,
+      "fid": 27,
+      "replaced_at": "2026-10-30T07:55:08+00:00"
+    },
+    {
+      "model": "forest_1_2_walk",
+      "width": "narrow",
+      "colour_computed": "blue",
+      "shift": 0,
+      "colour": "blue",
+      "note": "",
+      "round": 3,
+      "at": "2026-10-30T07:55:08+00:00",
+      "fid": 27,
+      "replaced_at": "2026-10-30T07:55:08+00:00"
+    },
+    {
+      "model": "more_tracks_25",
+      "width": "standard",
+      "colour_computed": "red",
+      "shift": 0,
+      "colour": "red",
+      "note": "",
+      "round": 3,
+      "at": "2026-10-26T09:34:16+00:00",
+      "fid": 278,
+      "replaced_at": "2026-10-30T08:12:32+00:00"
+    },
+    {
+      "model": "more_tracks_25",
+      "width": "very_narrow",
+      "colour_computed": "red",
+      "shift": 0,
+      "colour": "red",
+      "note": "",
+      "round": 3,
+      "at": "2026-10-30T08:12:32+00:00",
+      "fid": 278,
+      "replaced_at": "2026-10-30T08:12:33+00:00"
+    },
+    {
+      "model": "more_tracks_25",
+      "width": "narrow",
+      "colour_computed": "red",
+      "shift": 0,
+      "colour": "red",
+      "note": "",
+      "round": 3,
+      "at": "2026-10-30T08:12:33+00:00",
+      "fid": 278,
+      "replaced_at": "2026-10-30T08:12:35+00:00"
+    },
+    {
+      "model": "more_tracks_25",
+      "width": "standard",
+      "colour_computed": "red",
+      "shift": 0,
+      "colour": "red",
+      "note": "",
+      "round": 3,
+      "at": "2026-10-30T08:12:35+00:00",
+      "fid": 278,
+      "replaced_at": "2026-10-30T08:12:35+00:00"
+    },
+    {
+      "model": "more_tracks_25",
+      "width": "wide",
+      "colour_computed": "red",
+      "shift": 0,
+      "colour": "red",
+      "note": "",
+      "round": 3,
+      "at": "2026-10-30T08:12:35+00:00",
+      "fid": 278,
+      "replaced_at": "2026-10-30T08:12:36+00:00"
     }
   ]
 }
