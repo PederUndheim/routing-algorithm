@@ -4,8 +4,10 @@ Each tour assigned in uphill_working gets its primary corridor (see
 validation_stats.py) in two versions, one folder each under
 data/validation_data/corridors/:
 
-    chosen/            the final corridor as the review settled it - its
-                       model, its width - copied from data/corridors_final
+    chosen/            the final corridor - its models, its widths - copied
+                       from the final set after Korridorjustering
+                       (data/adjust/final, see final_corridors.py; until
+                       2026-12-03 data/corridors_final as the review left it)
     no_tracks_narrow/  the same tour(s) routed over the surface with no
                        track reduction, narrow band. The one to score
                        against the tracks: the chosen models were pulled
@@ -20,7 +22,8 @@ the way corridors_final merges them (cell-wise max). index.csv lists every
 tour with its corridor, colour, old tour fids and both files.
 
 A few tours climb two final corridors that are one corridor to them, a shared
-start and two ends: see JOINED. Those get both, merged cell-wise max in both
+start and two ends: see JOINED (a pair the final set has since merged is
+skipped: 145 is a leg of 144 there). Those get both, merged cell-wise max in both
 versions and named by both: 81_rasletinden_c0846_0845.tif. This is for the
 validation only; corridors_final and its IDs stay as they are.
 
@@ -42,11 +45,11 @@ import pandas as pd
 import shapely
 
 from corridor_validation.up_down_tracks import VALIDATION
-from corridor_validation.validation_stats import CORRIDORS, load_tours, per_tour
+from corridor_validation import final_corridors
+from corridor_validation.validation_stats import load_tours, per_tour
 from skimap import paths, routing
 from skimap.corridors_final.build import merge_rasters, write_tif
 
-FINAL_TIFS = CORRIDORS.parent / "corridors"
 NO_TRACKS = paths.DATA / "test" / "track_variants" / "no_tracks" / "corridors_narrow"
 OUT = VALIDATION / "corridors"
 CHOSEN, NO_TRACKS_OUT = "chosen", "no_tracks_narrow"
@@ -54,16 +57,23 @@ STYLE = paths.STYLES / "blue.lyrx"
 JOINED = {144: (145,), 846: (845,)}     # a tour's primary corridor -> the ones that are one with it
 
 
+def joined(corridor_ids) -> dict[int, tuple[int, ...]]:
+    """JOINED for the pairs that are all still corridors."""
+    ids = set(corridor_ids)
+    return {p: o for p, o in JOINED.items() if p in ids and ids.issuperset(o)}
+
+
 def join_corridors(corridors: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
     """`corridors` with each JOINED corridor folded into its primary: one
     footprint, and comma-joined columns the way a merged corridor has them."""
     out = corridors.set_index("corridor_id")
-    for primary, others in JOINED.items():
+    pairs = joined(out.index)
+    for primary, others in pairs.items():
         ids = [primary, *others]
         out.at[primary, "geometry"] = shapely.union_all(out.geometry.loc[ids].values)
         for column in ("tour_fids", "models", "widths"):
             out.at[primary, column] = ",".join(out[column].loc[ids].astype(str))
-    return out.drop([c for others in JOINED.values() for c in others]).reset_index()
+    return out.drop([c for others in pairs.values() for c in others]).reset_index()
 
 
 def file_stem(tour_id: int, name: str, corridor_ids: list[int]) -> str:
@@ -102,9 +112,11 @@ def main() -> int:
     args = parser.parse_args()
 
     legs = load_tours()
-    regions = gpd.read_file(CORRIDORS, layer="regions")
-    corridors = join_corridors(gpd.read_file(CORRIDORS, layer="corridors", columns=[
-        "corridor_id", "region", "colour", "tour_fids", "models", "widths"]))
+    regions = final_corridors.load("regions")
+    corridors = final_corridors.load("corridors", columns=[
+        "corridor_id", "region", "colour", "tour_fids", "models", "widths"])
+    pairs = joined(corridors.corridor_id)
+    corridors = join_corridors(corridors)
     tours, _ = per_tour(legs, regions, corridors.drop(columns=["tour_fids", "models", "widths"]))
     tours = tours[tours.corridor.notna()].join(
         corridors.drop(columns="geometry").set_index("corridor_id")[["tour_fids", "models", "widths"]],
@@ -124,15 +136,15 @@ def main() -> int:
     rows = []
     for tour_id, tour in tours.iterrows():
         corridor_id = int(tour.corridor)
-        corridor_ids = [corridor_id, *JOINED.get(corridor_id, ())]
+        corridor_ids = [corridor_id, *pairs.get(corridor_id, ())]
         stem = file_stem(tour_id, tour["name"], corridor_ids)
         fids = [int(f) for f in str(tour.tour_fids).split(",")]
 
         chosen = folders[CHOSEN] / f"{stem}.tif"
         if len(corridor_ids) == 1:
-            shutil.copy2(FINAL_TIFS / f"{corridor_id:04d}.tif", chosen)
+            shutil.copy2(final_corridors.tif_path(corridor_id), chosen)
         else:
-            values, transform, projection = merge_rasters([FINAL_TIFS / f"{c:04d}.tif" for c in corridor_ids])
+            values, transform, projection = merge_rasters([final_corridors.tif_path(c) for c in corridor_ids])
             tags = {"tour_id": str(tour_id), "tour_name": tour["name"], "corridor_ids": ",".join(map(str, corridor_ids)),
                     "tour_fids": tour.tour_fids}
             write_tif(chosen, values, transform, projection, tags, f"corridors {corridor_ids} joined")

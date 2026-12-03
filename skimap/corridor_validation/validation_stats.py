@@ -1,5 +1,5 @@
 """What the ski tours assigned so far in uphill_working cover, next to the
-final corridors.
+final corridors (the final set after Korridorjustering, see final_corridors.py).
 
 A tour here is every leg in uphill_working sharing one TOUR_ID - legs not
 yet assigned are left out. Three questions:
@@ -40,17 +40,19 @@ import pandas as pd
 import shapely
 from osgeo import gdal
 
+from corridor_validation import final_corridors
 from corridor_validation.make_working_layer import GDB, LAYER
 from corridor_validation.up_down_tracks import VALIDATION
 from skimap import paths
 
-CORRIDORS = paths.DATA / "corridors_final" / "corridors_final.gpkg"
+# Since 2026-12-03 the final set after Korridorjustering (final_corridors.py),
+# not corridors_final as the review left it.
+CORRIDORS = final_corridors.FINAL
 OUT = VALIDATION / "validation_stats.xlsx"
 
 RELATED_SHARE = 0.25     # of a tour's uphill length inside a corridor
 COLOURS = ("green", "blue", "red", "black")
 OTHER = "other"          # outside every region, as in corridors_final
-WIDTHS = ("very_narrow", "narrow", "standard", "wide")
 MIXED = "mixed"          # merged corridor whose pieces differ
 HEIGHT_STEP_M = 50.0     # DEM sample spacing along a route
 MEASURES = {"route km": "length_km", "corridor km2": "area_km2", "top m": "top_m",
@@ -291,10 +293,10 @@ def main() -> int:
     args = parser.parse_args()
 
     legs = load_tours()
-    regions = gpd.read_file(CORRIDORS, layer="regions")
-    corridors = gpd.read_file(CORRIDORS, layer="corridors",
-                              columns=["corridor_id", "region", "colour", "models", "widths", "length_m"])
-    routes = gpd.read_file(CORRIDORS, layer="routes", columns=["corridor_id"])
+    regions = final_corridors.load("regions")
+    corridors = final_corridors.load("corridors",
+                                     columns=["corridor_id", "region", "colour", "models", "widths", "length_m"])
+    routes = final_corridors.load("routes", columns=["corridor_id"])
     tours, shares = per_tour(legs, regions, corridors)
     measures = corridor_measures(corridors, routes)
     tested = pd.Index(tours.corridor.dropna().astype(int).unique())
@@ -309,7 +311,8 @@ def main() -> int:
     region_colours_t = region_colour_table(tours, corridors, regions)
     measures_t = measure_table(measures, tested, related)
     tracks_t = track_use_table(measures, tested)
-    widths_t = class_table(measures, tested, related, "width", [*WIDTHS, MIXED])
+    widths = sorted(set(measures.width) - {MIXED}, key=lambda w: float(w.rstrip("%")))
+    widths_t = class_table(measures, tested, related, "width", [*widths, MIXED])
     models_t = class_table(measures, tested, related, "model", list(measures.model.value_counts().index))
     show("Per region: assigned tours and their legs, against all final corridors", regions_t)
     show(f"ATES class (corridor colour): each tour by its primary corridor, every corridor related to "

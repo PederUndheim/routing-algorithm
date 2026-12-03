@@ -6,9 +6,10 @@ ones validation_corridors.py gathers:
 
     no_tracks  routed with no track reduction, narrow band - the fair test,
                since nothing in it was drawn toward these tracks
-    chosen     the final corridor as the review settled it - for comparison
-               only: most chosen models make tracked ground cheaper, so
-               they were pulled toward these very tracks
+    chosen     the final corridor (the final set after Korridorjustering,
+               since 2026-12-03) - for comparison only: most chosen models
+               make tracked ground cheaper, so they were pulled toward
+               these very tracks
 
 The tracks are evidence of good routes, not the answer key: a corridor can
 rightly be wider than anyone skied. So the numbers are coverage and use,
@@ -115,8 +116,9 @@ from osgeo import gdal, ogr, osr
 from corridor_validation.make_working_layer import GDB, LAYER
 from corridor_validation.up_down_tracks import UP_DOWN, VALIDATION
 from corridor_validation.uphill_coverage import STEP_M
-from corridor_validation.validation_corridors import CHOSEN, JOINED, NO_TRACKS, NO_TRACKS_OUT, OUT as CORRIDOR_DIR, STYLE
-from corridor_validation.validation_stats import CORRIDORS, write
+from corridor_validation import final_corridors
+from corridor_validation.validation_corridors import CHOSEN, NO_TRACKS, NO_TRACKS_OUT, OUT as CORRIDOR_DIR, STYLE
+from corridor_validation.validation_stats import write
 from skimap import config, lyrx, paths
 from skimap.corridors_final.build import footprint
 
@@ -519,15 +521,15 @@ def map_tour(path: Path, tour: pd.Series, panels: list[tuple[str, Corridor, obje
 
 def routes() -> dict[str, dict]:
     no_tracks = gpd.read_file(NO_TRACK_ROUTES, columns=["tour_fid"])
-    chosen = gpd.read_file(CORRIDORS, layer="routes", columns=["corridor_id"])
+    chosen = final_corridors.load("routes", columns=["corridor_id"])
     return {"no_tracks": dict(zip(no_tracks.tour_fid.astype(int), no_tracks.geometry)),
             "chosen": dict(zip(chosen.corridor_id.astype(int), chosen.geometry))}
 
 
 def route_for(version: str, tour: pd.Series, lines: dict[str, dict]):
     if version == "chosen":
-        primary = int(tour.corridor_id)
-        found = [lines["chosen"].get(c) for c in (primary, *JOINED.get(primary, ()))]
+        joined = str(tour.joined_corridors) if pd.notna(tour.joined_corridors) else ""
+        found = [lines["chosen"].get(int(float(c))) for c in [tour.corridor_id, *joined.split(",")] if str(c).strip()]
     else:
         found = [lines["no_tracks"].get(int(f)) for f in str(tour.tour_fids).split(",")]
     found = [g for g in found if g is not None]
