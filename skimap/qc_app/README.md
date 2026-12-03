@@ -120,7 +120,7 @@ Tests: `& $py -m unittest tests.test_qc_backend`, and `npm test` in `frontend/`.
 5. In GitHub, go to Settings > Secrets and variables > Actions > Variables
    and add `QC_API_URL` = the API address. Then re-run *Deploy skimap
    frontend to GitHub Pages*. The app is at
-   https://pederundheim.github.io/routing-algorithm/kvalitet/
+   https://pederundheim.github.io/routing-algorithm/kvalitetssjekk/
 
 After that, pushes deploy themselves.
 

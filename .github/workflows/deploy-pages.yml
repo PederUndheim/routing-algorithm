@@ -3,7 +3,7 @@ name: Deploy skimap frontend to GitHub Pages
 # One Pages site, four apps: the skimap app at /routing-algorithm/, the
 # validation app at /routing-algorithm/validering/, the consensus meeting
 # app at /routing-algorithm/konsensus/ and the quality check app at
-# /routing-algorithm/kvalitet/. Pages takes one artifact per deploy, so a
+# /routing-algorithm/kvalitetssjekk/. Pages takes one artifact per deploy, so a
 # change to any of them rebuilds all.
 
 on:
@@ -91,7 +91,7 @@ jobs:
         run: |
           npm ci
           npm test
-          npm run build -- --base=/routing-algorithm/kvalitet/ --outDir ../../app/frontend/dist/kvalitet --emptyOutDir
+          npm run build -- --base=/routing-algorithm/kvalitetssjekk/ --outDir ../../app/frontend/dist/kvalitetssjekk --emptyOutDir
 
       - uses: actions/upload-pages-artifact@v3
         with:
