@@ -24,7 +24,6 @@ theirs and can change nothing of theirs. Stateless.
     POST /api/regions                   [access code] {user, regions}
     GET  /api/feedback?user=ID          [access code] that user's feedback
     POST /api/feedback                  [access code] {user, corridor, patch, opId, clientTs}
-    POST /api/reset                     [access code] {user: "test"} only
     GET  /api/admin/dump                [admin key]   everything, for export and backup
     GET  /tiles/tracks/index.json       [access code] which track tiles exist
     GET  /tiles/tracks/Z/X/Y.png        [access code] one track tile
@@ -49,7 +48,7 @@ from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
 
 from . import store as store_module
-from .feedback import TEST_USER, Corridors, clean_name, clean_regions, validate_patch
+from .feedback import Corridors, clean_name, clean_regions, validate_patch
 
 DATA = Path(__file__).resolve().parents[2] / "data"
 DEFAULT_DATA = DATA / "qc"
@@ -275,13 +274,6 @@ class Handler(BaseHTTPRequestHandler):
         self._written()
         return {"corridor": corridor, "feedback": row}
 
-    def reset(self, _query: dict) -> Any:
-        if self._body().get("user") != TEST_USER["id"]:
-            raise HttpError(403, "only the test user can be reset")
-        removed = self.store.reset(TEST_USER["id"])
-        self._written()
-        return {"removed": removed}
-
     def dump(self, _query: dict) -> Any:
         return self.store.dump()
 
@@ -292,7 +284,6 @@ ROUTES = {
     ("POST", "/api/regions"): Handler.set_regions,
     ("GET", "/api/feedback"): Handler.feedback,
     ("POST", "/api/feedback"): Handler.write_feedback,
-    ("POST", "/api/reset"): Handler.reset,
     ("GET", "/api/admin/dump"): Handler.dump,
 }
 

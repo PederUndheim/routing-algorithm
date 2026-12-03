@@ -23,7 +23,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional, Protocol
 
-from .feedback import TEST_USER, complete, make_id, normal_name
+from .feedback import RETIRED_IDS, complete, make_id, normal_name
 
 
 def _now() -> str:
@@ -47,16 +47,12 @@ class Store(Protocol):
     def feedback(self, user: str) -> dict[int, dict[str, Any]]: ...
     def apply(self, user: str, corridor: int, patch: dict[str, Any],
               op_id: str, client_ts: str) -> dict[str, Any]: ...
-    def reset(self, user: str) -> int: ...
     def dump(self) -> dict[str, Any]: ...
 
 
-def _with_test(users: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Every user, oldest first, and the test user last unless it has regions of its own."""
-    users = sorted(users, key=lambda u: u["createdAt"])
-    test = next((u for u in users if u["id"] == TEST_USER["id"]), None)
-    users = [u for u in users if u["id"] != TEST_USER["id"]]
-    return users + [{**TEST_USER, "createdAt": "", **(test or {}), "test": True}]
+def _listed(users: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Every user, oldest first; the retired test user never."""
+    return sorted((u for u in users if u["id"] not in RETIRED_IDS), key=lambda u: u["createdAt"])
 
 
 # --- local ---------------------------------------------------------------
@@ -87,9 +83,10 @@ class FileStore:
             return
         user = event["userId"]
         if kind == "regions":
-            self._users.setdefault(user, {**TEST_USER, "createdAt": ""})["regions"] = event["regions"]
+            if user in self._users:
+                self._users[user]["regions"] = event["regions"]
             return
-        if kind == "reset":
+        if kind == "reset":     # only in logs from before the test user was removed
             self._current.pop(user, None)
             self._history = [h for h in self._history if h["userId"] != user]
             self._ops = {op for op in self._ops if op[0] != user}
@@ -112,12 +109,11 @@ class FileStore:
 
     def users(self) -> list[dict[str, Any]]:
         with self._lock:
-            return _with_test([dict(u) for u in self._users.values()])
+            return _listed([dict(u) for u in self._users.values()])
 
     def add_user(self, name: str, regions: list[str]) -> dict[str, Any]:
         with self._lock:
-            if any(normal_name(u["name"]) == normal_name(name) for u in self._users.values()) \
-                    or normal_name(name) == normal_name(TEST_USER["name"]):
+            if any(normal_name(u["name"]) == normal_name(name) for u in _listed(list(self._users.values()))):
                 raise NameTaken(name)
             user = {"id": make_id(name, set(self._users)), "name": name, "regions": regions, "createdAt": _now()}
             self._event({"type": "user", "user": user})
@@ -125,13 +121,12 @@ class FileStore:
 
     def set_regions(self, user: str, regions: list[str]) -> dict[str, Any]:
         with self._lock:
-            if user not in self._users and user != TEST_USER["id"]:
-                raise UnknownUser(user)
+            self._known(user)
             self._event({"type": "regions", "userId": user, "regions": regions, "serverTs": _now()})
-            return next(u for u in _with_test(list(self._users.values())) if u["id"] == user)
+            return dict(self._users[user])
 
     def _known(self, user: str) -> None:
-        if user not in self._users and user != TEST_USER["id"]:
+        if user not in self._users or user in RETIRED_IDS:
             raise UnknownUser(user)
 
     def feedback(self, user: str) -> dict[int, dict[str, Any]]:
@@ -148,17 +143,11 @@ class FileStore:
                              "opId": op_id, "clientTs": client_ts, "serverTs": _now()})
             return complete(self._current[user][corridor])
 
-    def reset(self, user: str) -> int:
-        with self._lock:
-            count = len(self._current.get(user, {}))
-            self._event({"type": "reset", "userId": user, "serverTs": _now()})
-            return count
-
     def dump(self) -> dict[str, Any]:
         with self._lock:
             current = [{"userId": u, "corridor": cid, **complete(v)}
                        for u, rows in self._current.items() for cid, v in rows.items()]
-            return {"users": _with_test([dict(u) for u in self._users.values()]),
+            return {"users": _listed([dict(u) for u in self._users.values()]),
                     "current": current, "history": list(self._history), "dumpedAt": _now()}
 
 
@@ -209,15 +198,14 @@ class TableStore:
             "PartitionKey eq @p", parameters={"p": USERS_PARTITION})]
 
     def users(self) -> list[dict[str, Any]]:
-        return _with_test(self._all_users())
+        return _listed(self._all_users())
 
     def add_user(self, name: str, regions: list[str]) -> dict[str, Any]:
         from azure.core.exceptions import ResourceExistsError
 
         with self._user_lock:
             existing = self._all_users()
-            if any(normal_name(u["name"]) == normal_name(name) for u in existing) \
-                    or normal_name(name) == normal_name(TEST_USER["name"]):
+            if any(normal_name(u["name"]) == normal_name(name) for u in _listed(existing)):
                 raise NameTaken(name)
             user = {"id": make_id(name, {u["id"] for u in existing}), "name": name,
                     "regions": regions, "createdAt": _now()}
@@ -233,24 +221,21 @@ class TableStore:
         from azure.core.exceptions import ResourceNotFoundError
         from azure.data.tables import UpdateMode
 
-        table = self._table(USERS_TABLE)
-        if user == TEST_USER["id"]:
-            table.upsert_entity({"PartitionKey": USERS_PARTITION, "RowKey": user, "name": TEST_USER["name"],
-                                 "regions": json.dumps(regions, ensure_ascii=False), "createdAt": ""},
-                                mode=UpdateMode.MERGE)
-        else:
-            try:
-                table.update_entity({"PartitionKey": USERS_PARTITION, "RowKey": user,
-                                     "regions": json.dumps(regions, ensure_ascii=False)}, mode=UpdateMode.MERGE)
-            except ResourceNotFoundError:
-                raise UnknownUser(user) from None
+        if user in RETIRED_IDS:
+            raise UnknownUser(user)
+        try:
+            self._table(USERS_TABLE).update_entity({"PartitionKey": USERS_PARTITION, "RowKey": user,
+                                                    "regions": json.dumps(regions, ensure_ascii=False)},
+                                                   mode=UpdateMode.MERGE)
+        except ResourceNotFoundError:
+            raise UnknownUser(user) from None
         return next(u for u in self.users() if u["id"] == user)
 
     def _known(self, user: str) -> None:
         from azure.core.exceptions import ResourceNotFoundError
 
-        if user == TEST_USER["id"]:
-            return
+        if user in RETIRED_IDS:
+            raise UnknownUser(user)
         try:
             self._table(USERS_TABLE).get_entity(USERS_PARTITION, user, select=["RowKey"])
         except ResourceNotFoundError:
@@ -286,16 +271,6 @@ class TableStore:
             {"PartitionKey": user, "RowKey": _row(corridor), **entity, "updatedAt": server_ts},
             mode=UpdateMode.MERGE)
         return self._from_entity(self._table(CURRENT_TABLE).get_entity(user, _row(corridor)))
-
-    def reset(self, user: str) -> int:
-        count = 0
-        for name in (CURRENT_TABLE, HISTORY_TABLE):
-            table = self._table(name)
-            for entity in list(table.query_entities("PartitionKey eq @u", parameters={"u": user},
-                                                    select=["PartitionKey", "RowKey"])):
-                table.delete_entity(entity["PartitionKey"], entity["RowKey"])
-                count += name == CURRENT_TABLE
-        return count
 
     def dump(self) -> dict[str, Any]:
         current = [{"userId": e["PartitionKey"], "corridor": int(e["RowKey"]), **self._from_entity(e)}

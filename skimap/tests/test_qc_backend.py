@@ -67,7 +67,7 @@ class QcApiTest(unittest.TestCase):
         self.assertEqual(self.call("GET", "/api/users", code="feil")[0], 401)
         status, users = self.call("GET", "/api/users")
         self.assertEqual(status, 200)
-        self.assertEqual([u["id"] for u in users], ["test"])
+        self.assertEqual(users, [])     # no test user
 
     def test_users_are_made_and_listed_for_all(self) -> None:
         status, kari = self.user("  Kari   Nordmann ", ["Tromsø", "Lyngen"])
@@ -77,12 +77,13 @@ class QcApiTest(unittest.TestCase):
         self.assertEqual(kari["regions"], ["Lyngen", "Tromsø"])   # map order
         self.assertEqual(self.user("Bjørn Ås")[1]["id"], "bjorn-as")
         self.assertEqual(self.user("kari nordmann")[0], 409)       # taken, whatever the case
-        self.assertEqual(self.user("Test")[0], 409)
+        test_named = self.user("Test")[1]
+        self.assertEqual(test_named["id"], "test-2")                # the old test id stays reserved
         self.assertEqual(self.user("")[0], 400)
         self.assertEqual(self.user("Ola", [])[0], 400)
         self.assertEqual(self.user("Ola", ["Atlantis"])[0], 400)
         names = [u["name"] for u in self.call("GET", "/api/users")[1]]
-        self.assertEqual(names, ["Kari Nordmann", "Bjørn Ås", "Test"])
+        self.assertEqual(names, ["Kari Nordmann", "Bjørn Ås", "Test"])   # a real user called Test
 
     def test_regions_can_change(self) -> None:
         kari = self.user()[1]
@@ -120,13 +121,13 @@ class QcApiTest(unittest.TestCase):
         dump = self.call("GET", "/api/admin/dump", admin=ADMIN)[1]
         self.assertEqual(len(dump["history"]), 1)
 
-    def test_only_the_test_user_resets(self) -> None:
+    def test_there_is_no_test_user(self) -> None:
         kari = self.user()[1]["id"]
         self.patch(kari, 5, {"note": "x"})
-        self.patch("test", 5, {"note": "y"}, op="op000009")
-        self.assertEqual(self.call("POST", "/api/reset", {"user": kari})[0], 403)
-        self.assertEqual(self.call("POST", "/api/reset", {"user": "test"})[1], {"removed": 1})
-        self.assertEqual(self.call("GET", "/api/feedback?user=test")[1]["feedback"], {})
+        self.assertEqual(self.patch("test", 5, {"note": "y"}, op="op000009")[0], 404)
+        self.assertEqual(self.call("GET", "/api/feedback?user=test")[0], 404)
+        self.assertEqual(self.call("POST", "/api/regions", {"user": "test", "regions": ["Lyngen"]})[0], 404)
+        self.assertEqual(self.call("POST", "/api/reset", {"user": kari})[0], 404)     # no reset route
         self.assertEqual(len(self.call("GET", f"/api/feedback?user={kari}")[1]["feedback"]), 1)
 
     def test_admin_needs_its_key(self) -> None:

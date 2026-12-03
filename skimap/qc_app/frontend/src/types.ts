@@ -7,8 +7,6 @@ export type User = {
   /** The regions they look at, in map order. */
   regions: string[];
   createdAt: string;
-  /** For trying the app: never exported, can be reset. */
-  test?: boolean;
 };
 
 /** What one user says about one corridor. Nothing is stored for corridors

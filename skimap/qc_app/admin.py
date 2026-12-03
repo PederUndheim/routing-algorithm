@@ -13,8 +13,7 @@ Each talks to the API: --api (default: QC_API, else localhost) with --key
 order - the corridor, its class on the map, the class the user says it should
 have, and the comment. "Per korridor": one row per corridor with any
 feedback, how many gave it and the classes asked for. "Brukere": every user,
-their regions and how many corridors they gave feedback on. The test user is
-never in it. A last sheet holds every write ever made, oldest first.
+their regions and how many corridors they gave feedback on. A last sheet holds every write ever made, oldest first.
 
 The class on the map is this build's (frontend/public/corridors/index.json);
 after a new prepare it is the new one.
@@ -33,7 +32,6 @@ from typing import Any
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from .backend.feedback import TEST_USER
 
 HERE = Path(__file__).resolve().parent
 INDEX = HERE / "frontend" / "public" / "corridors" / "index.json"
@@ -58,7 +56,7 @@ def export(args: argparse.Namespace) -> None:
 
     dump = _call(args, "/api/admin/dump")
     index = {c["id"]: c for c in json.loads(INDEX.read_text(encoding="utf-8"))["corridors"]}
-    users = {u["id"]: u for u in dump["users"] if u["id"] != TEST_USER["id"]}
+    users = {u["id"]: u for u in dump["users"]}     # the API never lists the old test user
     rows = sorted((r for r in dump["current"]
                    if r["userId"] in users and (r.get("kast") or str(r.get("note") or "").strip())),
                   key=lambda r: (r["corridor"], users[r["userId"]]["name"]))

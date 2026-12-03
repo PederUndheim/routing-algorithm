@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { fetchFeedback, resetTestUser, saveRegions } from "./api";
+import { fetchFeedback, saveRegions } from "./api";
 import { Avatar } from "./App";
 import { BigMap } from "./BigMap";
 import { CorridorList } from "./CorridorList";
@@ -176,17 +176,6 @@ export function QcView({ code, user, index, queue, status, onUser, onLeave }: Pr
   const setMap = (patch: Partial<MapSettings>) => setMapSettings((m) => ({ ...m, ...patch }));
   const layers: LayerSettings = useMemo(() => ({ code, ...mapSettings }), [code, mapSettings]);
 
-  const resetTest = async () => {
-    if (!confirm("Slette alt test-brukeren har lagret?")) return;
-    try {
-      const { removed } = await resetTestUser(code);
-      setToast(`Slettet ${removed} tilbakemeldinger`);
-      load();
-    } catch (e) {
-      setToast((e as Error).message);
-    }
-  };
-
   // --- keyboard: arrows and Space, nothing else (and Esc to close) ------------------
 
   const keyHandler = useRef<(e: KeyboardEvent) => void>(() => undefined);
@@ -338,7 +327,6 @@ export function QcView({ code, user, index, queue, status, onUser, onLeave }: Pr
             <span className="who-name">{user.name}</span>
             <button className="link" onClick={() => setRegionsOpen(true)}>Regioner</button>
             <button className="link" onClick={onLeave}>Bytt bruker</button>
-            {user.test && <button className="link" onClick={resetTest}>Nullstill</button>}
           </span>
           <span className="footer-right">
             <span className="given-count" title="Korridorer du har gitt tilbakemelding på">{given} gitt</span>

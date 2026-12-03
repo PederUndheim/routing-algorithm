@@ -28,7 +28,8 @@ The user's choices (2026-12-01). Don't revisit them in passing.
   regions in map order).
   The regions can be changed later (*Regioner* in the footer). Everything a
   user does is stored under their name. The browser remembers who you are.
-  *Test* is always there, can be reset, and is never exported.
+  There is no test user (removed 2026-12-03); its old id `test` is never
+  listed or exported.
 - **Class names:** KAST's own, never the colours: Enkelt (1), Utfordrende (2),
   Komplekst (3), Ekstremt (4) (2026-12-02), in the app and the export.
 - **The corridors:** drawn in their KAST class colour (the class .lyrx, as

@@ -45,6 +45,3 @@ export type Op = {
 
 export const sendOp = (code: string, op: Op) =>
   request<{ corridor: number; feedback: Feedback }>(code, "POST", "/api/feedback", op);
-
-export const resetTestUser = (code: string) =>
-  request<{ removed: number }>(code, "POST", "/api/reset", { user: "test" });

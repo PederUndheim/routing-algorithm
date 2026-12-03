@@ -8,8 +8,9 @@ new user gives a name and picks the regions they want to look at (one or
 more, changeable later). The id is made from the name once and never
 changes, since feedback is stored under it.
 
-`test` is always there for trying the app: never exported, and the only user
-whose feedback can be reset.
+There is no test user any more (removed 2026-12-03, before the app was
+opened to people). Its id `test` stays reserved: it is never listed, never
+given to a new user, and anything stored under it is left out of the export.
 
 ## Feedback on a corridor
 
@@ -35,7 +36,7 @@ CORRIDORS_FILE = Path(__file__).resolve().parent / "corridors.json"
 KAST_CLASSES = ("green", "blue", "red", "black")
 TEXT_MAX = 4000
 NAME_MAX = 60
-TEST_USER = {"id": "test", "name": "Test", "regions": [], "test": True}
+RETIRED_IDS = frozenset({"test"})     # the old test user: never listed or exported
 FIELDS = ("kast", "note")
 DEFAULT: dict[str, Any] = {"kast": None, "note": ""}
 
@@ -71,7 +72,7 @@ def make_id(name: str, taken: set[str]) -> str:
                                        .replace("æ", "ae").replace("Æ", "ae"))
     base = re.sub(r"[^a-z0-9]+", "-", ascii_name.encode("ascii", "ignore").decode().lower()).strip("-")[:30] or "bruker"
     candidate, n = base, 2
-    while candidate in taken or candidate == TEST_USER["id"]:
+    while candidate in taken or candidate in RETIRED_IDS:
         candidate, n = f"{base}-{n}", n + 1
     return candidate
 

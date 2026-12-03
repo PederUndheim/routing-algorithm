@@ -145,8 +145,6 @@ export const Avatar = ({ user, size }: { user: Pick<User, "name">; size: number 
 function UserList({ users, onPick, onNew, onLogout }: {
   users: User[]; onPick: (id: string) => void; onNew: () => void; onLogout: () => void;
 }) {
-  const real = users.filter((u) => !u.test);
-  const test = users.find((u) => u.test);
   return (
     <div className="center-screen">
       <h1>Kvalitetssjekk av korridorer</h1>
@@ -155,15 +153,14 @@ function UserList({ users, onPick, onNew, onLogout }: {
         KAST-klassen er feil, eller noe annet bør endres – resten kan du bare se på.
       </p>
       <button className="primary-btn new-user" onClick={onNew}>Ny bruker</button>
-      {real.length > 0 && <p className="lead small">… eller velg navnet ditt:</p>}
+      {users.length > 0 && <p className="lead small">… eller velg navnet ditt:</p>}
       <div className="user-grid">
-        {real.map((u) => (
+        {users.map((u) => (
           <button key={u.id} className="user-btn" onClick={() => onPick(u.id)}>
             <Avatar user={u} size={40} />
             <span className="user-btn-name">{u.name}</span>
           </button>
         ))}
-        {test && <button className="user-btn test" onClick={() => onPick(test.id)}>Test</button>}
       </div>
       <button className="link" onClick={onLogout}>Logg ut</button>
     </div>
