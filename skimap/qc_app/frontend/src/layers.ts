@@ -5,7 +5,6 @@ import satelliteThumb from "./assets/satellite.jpg";
 import turkartThumb from "./assets/toporaster.jpg";
 import slopeThumb from "./assets/slope.jpg";
 import runoutThumb from "./assets/runout.jpg";
-import tracksThumb from "./assets/tracks.jpg";
 
 export type BasemapId = "topo" | "satellite" | "turkart";
 export type SteepnessId = "bratthet" | "bratthet_utlop";
@@ -67,4 +66,3 @@ export const STEEPNESS: Record<SteepnessId, TileDef> = {
   },
 };
 
-export const TRACKS_THUMB = tracksThumb;

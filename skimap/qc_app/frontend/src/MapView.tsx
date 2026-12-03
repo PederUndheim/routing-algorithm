@@ -2,9 +2,9 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { BASEMAPS, STEEPNESS, type BasemapId, type SteepnessId } from "./layers";
-import { corridorImageUrl, loadRegions, trackIndexUrl, trackTileUrl } from "./data";
+import { corridorImageUrl, loadRegions } from "./data";
 
-/** A TileLayer that asks only for the tiles its index lists - the track
+/** A TileLayer that asks only for the tiles its index lists - the corridor
  *  tiles exist only near corridors, so most tiles in view do not. Same idea
  *  as the main app's IndexedTileLayer. */
 export class IndexedLayer extends L.TileLayer {
@@ -22,23 +22,6 @@ export class IndexedLayer extends L.TileLayer {
   }
 }
 
-type TrackIndex = { version: number; present: Set<string> };
-let trackIndex: Promise<TrackIndex> | null = null;
-const loadTrackIndex = (code: string) => {
-  trackIndex ??= fetch(trackIndexUrl(code))
-    .then((r) => {
-      if (!r.ok) throw new Error(`spordata: ${r.status}`);
-      return r.json();
-    })
-    .then(({ version, tiles }: { version?: number; tiles: Record<string, string[]> }) => ({
-      version: version ?? 0,
-      present: new Set(Object.entries(tiles).flatMap(([z, xy]) => xy.map((t) => `${z}/${t}`))),
-    }));
-  // A failed fetch is not kept, so toggling the layer again retries.
-  trackIndex.catch(() => (trackIndex = null));
-  return trackIndex;
-};
-
 // In its class colour, as the hazard map draws it. The PNG carries its own alpha ramp, fading
 // to nothing at the edge of the band; this is on top of that.
 export const CORRIDOR_OPACITY = 0.5;
@@ -48,22 +31,20 @@ export type LayerSettings = {
   code: string;
   basemap: BasemapId;
   steepness: SteepnessId | null;
-  tracks: boolean;
   opacity: number;
 };
 
 /** A Leaflet map in `host`, with the panes both maps draw into (bottom to
  *  top): steepness, region borders, corridor pictures, corridor shapes and
- *  dots, tracks, region names. Tracks
- *  go over the corridor, as in the review: whether the band follows them is
- *  much of what there is to judge. */
+ *  dots, region names. No track layer (removed 2026-12-03): the app is
+ *  passed around, and the raw tracks are not for that. */
 export function useLeafletMap(host: RefObject<HTMLDivElement | null>, minZoom: number): L.Map | null {
   const [map, setMap] = useState<L.Map | null>(null);
   useEffect(() => {
     const m = L.map(host.current!, {
       zoomControl: false, minZoom, maxZoom: 17, zoomSnap: 0.25, keyboard: false,
     }).setView([65, 14], 5);
-    ([["steepness", 350], ["regions", 380], ["corridor", 400], ["shapes", 410], ["tracks", 420], ["regionNames", 440]] as const)
+    ([["steepness", 350], ["regions", 380], ["corridor", 400], ["shapes", 410], ["regionNames", 440]] as const)
       .forEach(([name, z]) => (m.createPane(name).style.zIndex = String(z)));
     // Both bottom left; a bottom corner stacks the last-added on top, so the
     // zoom buttons sit above the scale bar.
@@ -78,8 +59,8 @@ export function useLeafletMap(host: RefObject<HTMLDivElement | null>, minZoom: n
   return map;
 }
 
-/** The basemap, steepness and track layers Kartlag asks for. */
-export function useMapLayers(map: L.Map | null, { code, basemap, steepness, tracks, opacity }: LayerSettings) {
+/** The basemap and steepness layers Kartlag asks for. */
+export function useMapLayers(map: L.Map | null, { basemap, steepness, opacity }: LayerSettings) {
   const steepLayer = useRef<L.TileLayer | null>(null);
 
   useEffect(() => {
@@ -111,21 +92,6 @@ export function useMapLayers(map: L.Map | null, { code, basemap, steepness, trac
     steepLayer.current?.setOpacity(opacity);
   }, [opacity, steepness, map]);
 
-  useEffect(() => {
-    if (!map || !tracks) return;
-    let cancelled = false;
-    let layer: L.TileLayer | null = null;
-    loadTrackIndex(code).then(({ version, present }) => {
-      if (cancelled) return;
-      layer = new IndexedLayer(trackTileUrl(code, version), present, {
-        pane: "tracks", maxNativeZoom: 13, maxZoom: 17, minZoom: 9,
-      }).addTo(map);
-    }, () => undefined);
-    return () => {
-      cancelled = true;
-      layer?.remove();
-    };
-  }, [map, tracks, code]);
 }
 
 /** Dark blue: apart from Norgeskart's purple county borders and grey paths. */

@@ -18,9 +18,6 @@
 #                       Tables kvalusers, kvalcurrent, kvalhistory; blob
 #                       container snapshots
 #   skimap-kvalitet     the API, in env-skimap: 0-2 replicas, stateless
-#   skimap-data share   the validation app's track tiles (validation/tracks),
-#                       mounted read-only the same way, served behind this
-#                       app's code
 set -euo pipefail
 
 SUBSCRIPTION=04f64357-64cc-48b9-9dba-7517166a3326   # Azure for Students
@@ -31,7 +28,6 @@ ENVIRONMENT=env-skimap
 APP=skimap-kvalitet            # also named in .github/workflows/deploy-qc-api.yml
 IMAGE=ghcr.io/pederundheim/skimap-kvalitet-api:latest
 ORIGIN=https://pederundheim.github.io
-SHARE=skimap-data
 
 az account set --subscription "$SUBSCRIPTION"
 
@@ -92,8 +88,7 @@ app() {
           {"name": "QC_TABLES_CONNECTION", "secretRef": "tables-connection"},
           {"name": "QC_ACCESS_CODE", "secretRef": "access-code"},
           {"name": "QC_ADMIN_KEY", "secretRef": "admin-key"},
-          {"name": "QC_ALLOWED_ORIGIN", "value": "$ORIGIN"},
-          {"name": "QC_TRACKS_DIR", "value": "/app/tracks"}
+          {"name": "QC_ALLOWED_ORIGIN", "value": "$ORIGIN"}
         ],
         "probes": [{
           "type": "Startup",
@@ -101,13 +96,9 @@ app() {
           "initialDelaySeconds": 2,
           "periodSeconds": 5,
           "failureThreshold": 12
-        }],
-        "volumeMounts": [
-          {"volumeName": "data", "mountPath": "/app/tracks", "subPath": "validation/tracks"}
-        ]
+        }]
       }],
-      "scale": {"minReplicas": 0, "maxReplicas": 2},
-      "volumes": [{"name": "data", "storageType": "AzureFile", "storageName": "$SHARE"}]
+      "scale": {"minReplicas": 0, "maxReplicas": 2}
     }
   }
 }

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { CloseIcon } from "./icons";
 import { KAST_MODELS, type KastModel } from "./kastModels";
-import { BASEMAPS, STEEPNESS, TRACKS_THUMB, type BasemapId, type SteepnessId } from "./layers";
+import { BASEMAPS, STEEPNESS, type BasemapId, type SteepnessId } from "./layers";
 import { KAST_CLASSES, KAST_COLOUR, KAST_NAME, KAST_NUMBER, type KastClass } from "./types";
 
 export const Section = ({ title, children, aside }: { title: string; children: ReactNode; aside?: ReactNode }) => (
@@ -28,11 +28,9 @@ const LayerCard = ({ label, thumb, on, onClick }: {
 type LayerProps = {
   basemap: BasemapId;
   steepness: SteepnessId | null;
-  tracks: boolean;
   opacity: number;
   onBasemap: (b: BasemapId) => void;
   onSteepness: (s: SteepnessId | null) => void;
-  onTracks: (on: boolean) => void;
   onOpacity: (o: number) => void;
   /** Folded to its title (the list view), with a button to unfold it. */
   folded?: boolean;
@@ -61,7 +59,6 @@ export function LayerPanel(p: LayerProps) {
       <div className="layer-row">
         {steep("bratthet")}
         {steep("bratthet_utlop")}
-        <LayerCard label="Spordata" thumb={TRACKS_THUMB} on={p.tracks} onClick={() => p.onTracks(!p.tracks)} />
       </div>
       <label className="slider">
         <span>Bratthet</span>
@@ -148,7 +145,6 @@ export function CommentPanel({ note, onNote, onDone }: { note: string; onNote: (
 
 const SHORTCUTS: [string, string][] = [
   ["← →", "Forrige / neste korridor"],
-  ["Space", "Vis / skjul spordata"],
 ];
 
 export function ShortcutHelp({ onClose }: { onClose: () => void }) {

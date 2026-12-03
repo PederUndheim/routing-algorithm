@@ -10,8 +10,6 @@ takes "dev" as access code and admin key. In Azure the environment sets:
     QC_ACCESS_CODE        the one code everyone types; never in the repo
     QC_ADMIN_KEY          for the export and backups; never in the page
     QC_ALLOWED_ORIGIN     the Pages origin, comma-separated if several
-    QC_TRACKS_DIR         the track tiles, from the same file share folder
-                          the validation app uses (read-only)
 
 A separate app from the validation and consensus APIs: it reads nothing of
 theirs and can change nothing of theirs. Stateless.
@@ -25,8 +23,9 @@ theirs and can change nothing of theirs. Stateless.
     GET  /api/feedback?user=ID          [access code] that user's feedback
     POST /api/feedback                  [access code] {user, corridor, patch, opId, clientTs}
     GET  /api/admin/dump                [admin key]   everything, for export and backup
-    GET  /tiles/tracks/index.json       [access code] which track tiles exist
-    GET  /tiles/tracks/Z/X/Y.png        [access code] one track tile
+
+No track tiles (removed 2026-12-03): the code is passed around, and the raw
+tracks are not for that.
 """
 
 from __future__ import annotations
@@ -52,8 +51,6 @@ from .feedback import Corridors, clean_name, clean_regions, validate_patch
 
 DATA = Path(__file__).resolve().parents[2] / "data"
 DEFAULT_DATA = DATA / "qc"
-TRACKS = Path(os.environ.get("QC_TRACKS_DIR") or DATA / "validation" / "tracks")
-TILE_PATH = re.compile(r"^/tiles/tracks/(\d{1,2})/(\d{1,7})/(\d{1,7})\.png$")
 USER_ID = re.compile(r"^[a-z0-9-]{1,40}$")
 MAX_BODY = 64 * 1024
 WRONG_CODE_DELAY_S = 1.0
@@ -172,9 +169,6 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": True, "store": self.store.name,
                                    "corridors": len(self.corridors.classes),
                                    "version": os.environ.get("QC_VERSION", "dev")})
-            if url.path.startswith("/tiles/tracks/"):
-                self._check("X-Access-Code", self.access_code, parse_qs(url.query))
-                return self._tile(url.path)
             if url.path.startswith("/api/admin/"):
                 self._check("X-Admin-Key", self.admin_key)
             elif url.path.startswith("/api/"):
@@ -190,27 +184,6 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:      # noqa: BLE001 - the client must hear something
             traceback.print_exc()
             self._json({"error": f"{type(e).__name__}: {e}"}, 500)
-
-    def _tile(self, path: str) -> None:
-        if path == "/tiles/tracks/index.json":
-            file, content_type = TRACKS / "index.json", "application/json"
-        else:
-            match = TILE_PATH.match(path)
-            if not match:
-                raise HttpError(404, "no such tile")
-            z, x, y = match.groups()
-            file, content_type = TRACKS / z / x / f"{y}.png", "image/png"
-        if not file.is_file():
-            raise HttpError(404, "no such tile")
-        body = file.read_bytes()
-        self.send_response(200)
-        self._cors()
-        self.send_header("Content-Type", content_type)
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-cache" if content_type == "application/json"
-                         else "private, max-age=86400")
-        self.end_headers()
-        self.wfile.write(body)
 
     def do_OPTIONS(self) -> None:  # noqa: N802
         self.send_response(204)

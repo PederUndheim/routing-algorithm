@@ -1,15 +1,7 @@
-import { API_BASE } from "./api";
 import type { CorridorIndex } from "./types";
 
 /** The static corridor files (prepare.py), served from Pages with the page. */
 const CORRIDORS = `${import.meta.env.BASE_URL}corridors`;
-
-/** The track tiles are behind the access code, so they come from the API
- *  and not from Pages - see backend/server.py. */
-export const trackTileUrl = (code: string, version: number) =>
-  `${API_BASE}/tiles/tracks/{z}/{x}/{y}.png?code=${encodeURIComponent(code)}&v=${version}`;
-export const trackIndexUrl = (code: string) =>
-  `${API_BASE}/tiles/tracks/index.json?code=${encodeURIComponent(code)}`;
 
 export const loadIndex = async (): Promise<CorridorIndex> => {
   const r = await fetch(`${CORRIDORS}/index.json`);

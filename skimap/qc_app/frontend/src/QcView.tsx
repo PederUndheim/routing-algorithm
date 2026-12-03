@@ -27,8 +27,8 @@ type Props = {
   onLeave: () => void;
 };
 
-type MapSettings = { basemap: BasemapId; steepness: SteepnessId | null; tracks: boolean; opacity: number };
-const DEFAULT_MAP: MapSettings = { basemap: "topo", steepness: "bratthet", tracks: false, opacity: 0.3 };
+type MapSettings = { basemap: BasemapId; steepness: SteepnessId | null; opacity: number };
+const DEFAULT_MAP: MapSettings = { basemap: "topo", steepness: "bratthet", opacity: 0.3 };
 const MAP_KEY = "kvalitet.map.v1";
 const LAYERS_FOLDED_KEY = "kvalitet.layersFolded.v2";   // v1 was saved folded for everyone
 const TEXT_DELAY_MS = 800;
@@ -176,7 +176,7 @@ export function QcView({ code, user, index, queue, status, onUser, onLeave }: Pr
   const setMap = (patch: Partial<MapSettings>) => setMapSettings((m) => ({ ...m, ...patch }));
   const layers: LayerSettings = useMemo(() => ({ code, ...mapSettings }), [code, mapSettings]);
 
-  // --- keyboard: arrows and Space, nothing else (and Esc to close) ------------------
+  // --- keyboard: arrows, nothing else (and Esc to close) ---------------------------
 
   const keyHandler = useRef<(e: KeyboardEvent) => void>(() => undefined);
   keyHandler.current = (e: KeyboardEvent) => {
@@ -212,7 +212,6 @@ export function QcView({ code, user, index, queue, status, onUser, onLeave }: Pr
     const actions: Record<string, () => void> = {
       ArrowRight: () => step(1),
       ArrowLeft: () => step(-1),
-      " ": () => setMap({ tracks: !mapSettings.tracks }),
     };
     const action = actions[e.key];
     if (action) {
@@ -240,10 +239,9 @@ export function QcView({ code, user, index, queue, status, onUser, onLeave }: Pr
 
   const layerPanel = (folded?: boolean) => (
     <LayerPanel basemap={mapSettings.basemap} steepness={mapSettings.steepness}
-                tracks={mapSettings.tracks} opacity={mapSettings.opacity}
+                opacity={mapSettings.opacity}
                 onBasemap={(basemap) => setMap({ basemap })}
                 onSteepness={(steepness) => setMap({ steepness })}
-                onTracks={(tracks) => setMap({ tracks })}
                 onOpacity={(opacity) => setMap({ opacity })}
                 {...(folded === undefined ? {} : { folded, onFold: setLayersFolded })} />
   );

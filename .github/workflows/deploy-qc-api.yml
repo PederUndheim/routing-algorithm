@@ -1,7 +1,7 @@
 name: Deploy quality check API
 
 # Builds the quality check app's backend image (Kvalitetssjekk av korridorer),
-# checks it starts and keeps the track tiles behind the access code, pushes it
+# checks it starts and keeps the API behind the access code, pushes it
 # to GHCR and points the Azure Container App at it. See skimap/deploy/qc.sh
 # for the Azure side. Separate from the validation and consensus APIs.
 
@@ -46,14 +46,11 @@ jobs:
       - name: Smoke test
         run: |
           docker run --rm "$IMAGE:${{ github.sha }}" python -c "import azure.data.tables, azure.storage.blob; from qc_app.backend import server, snapshots, store"
-          mkdir -p /tmp/tracks/13/1 && printf 'png' > /tmp/tracks/13/1/2.png
-          echo '{"version": 1, "tiles": {"13": ["1/2"]}}' > /tmp/tracks/index.json
-          docker run -d --name api -p 8000:8000 -e QC_ACCESS_CODE=ci -e QC_ADMIN_KEY=ci \
-            -e QC_TRACKS_DIR=/app/tracks -v /tmp/tracks:/app/tracks:ro "$IMAGE:${{ github.sha }}"
+          docker run -d --name api -p 8000:8000 -e QC_ACCESS_CODE=ci -e QC_ADMIN_KEY=ci "$IMAGE:${{ github.sha }}"
           for i in $(seq 20); do curl -fs localhost:8000/health && break; sleep 1; done
           curl -fs localhost:8000/health | python3 -c "import json, sys; h = json.load(sys.stdin); assert h['corridors'] > 1000, h"
-          test "$(curl -s -o /dev/null -w '%{http_code}' "localhost:8000/tiles/tracks/13/1/2.png")" = 401
-          test "$(curl -s -o /dev/null -w '%{http_code}' "localhost:8000/tiles/tracks/13/1/2.png?code=ci")" = 200
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:8000/api/users)" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' "localhost:8000/tiles/tracks/13/1/2.png?code=ci")" = 404
           curl -fs -H "X-Access-Code: ci" localhost:8000/api/users
           docker rm -f api
 

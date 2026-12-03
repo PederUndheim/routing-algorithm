@@ -1,6 +1,5 @@
-# The quality check API: stdlib http.server plus the Azure SDKs. Code only -
-# the track tiles are mounted from the file share (see deploy/qc.sh), so the
-# image can be public. backend/corridors.json (from prepare.py) holds each
+# The quality check API: stdlib http.server plus the Azure SDKs. Code only,
+# no data, so the image can be public. backend/corridors.json (from prepare.py) holds each
 # corridor's class and comes along with the code.
 #
 # Built from skimap/qc_app:

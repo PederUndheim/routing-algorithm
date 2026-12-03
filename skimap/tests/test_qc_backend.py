@@ -130,6 +130,9 @@ class QcApiTest(unittest.TestCase):
         self.assertEqual(self.call("POST", "/api/reset", {"user": kari})[0], 404)     # no reset route
         self.assertEqual(len(self.call("GET", f"/api/feedback?user={kari}")[1]["feedback"]), 1)
 
+    def test_there_are_no_track_tiles(self) -> None:
+        self.assertEqual(self.call("GET", "/tiles/tracks/index.json?code=dev")[0], 404)
+
     def test_admin_needs_its_key(self) -> None:
         self.assertEqual(self.call("GET", "/api/admin/dump")[0], 401)
         self.assertEqual(self.call("GET", "/api/admin/dump", admin="feil")[0], 401)
